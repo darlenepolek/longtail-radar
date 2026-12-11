@@ -300,6 +300,23 @@ function el(tag, className, text) {
   return node;
 }
 
+function initials(t) {
+  const s = (t.symbol || t.name || '?').trim().toUpperCase();
+  return s.slice(0, 2) || '?';
+}
+
+function tokenIcon(t) {
+  const span = el('span', 'token-fallback', initials(t));
+  span.setAttribute('aria-hidden', 'true');
+  if (!t.image) return span;
+  const img = document.createElement('img');
+  img.alt = '';
+  img.loading = 'lazy';
+  img.addEventListener('error', () => img.replaceWith(span));
+  img.src = t.image;
+  return img;
+}
+
 function pctCell(v) {
   const td = el('td', `num ${pctClass(v)}`, fmtPct(v));
   return td;
@@ -322,14 +339,7 @@ function renderTable() {
 
     const tokenCell = el('td');
     const wrap = el('div', 'token-cell');
-    if (t.image) {
-      const img = document.createElement('img');
-      img.src = t.image;
-      img.alt = '';
-      img.loading = 'lazy';
-      img.addEventListener('error', () => img.remove());
-      wrap.append(img);
-    }
+    wrap.append(tokenIcon(t));
     const nameWrap = el('div');
     const nameLine = el('div');
     nameLine.append(el('span', 'token-name', t.name || t.id));
@@ -435,10 +445,13 @@ function renderDetail() {
   if (!t) return;
 
   const img = $('detailImg');
+  const fallback = $('detailImgFallback');
+  fallback.textContent = initials(t);
+  fallback.hidden = false;
   if (t.image) {
+    img.onload = () => { img.hidden = false; fallback.hidden = true; };
+    img.onerror = () => { img.hidden = true; fallback.hidden = false; };
     img.src = t.image;
-    img.hidden = false;
-    img.onerror = () => { img.hidden = true; };
   } else {
     img.hidden = true;
   }
