@@ -1,0 +1,12 @@
+# Secrets — never commit keys
+config.js
+.env
+.env.*
+!.env.example
+
+# OS / editor noise
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
+*.log
