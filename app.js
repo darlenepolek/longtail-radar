@@ -448,6 +448,7 @@ function renderDetail() {
   const fallback = $('detailImgFallback');
   fallback.textContent = initials(t);
   fallback.hidden = false;
+  img.hidden = true;
   if (t.image) {
     img.onload = () => { img.hidden = false; fallback.hidden = true; };
     img.onerror = () => { img.hidden = true; fallback.hidden = false; };
