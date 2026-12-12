@@ -687,7 +687,8 @@ async function checkAddress(address) {
   submitBtn.textContent = 'Checking…';
   $('walletError').hidden = true;
   try {
-    const wallet = await fetchWallet(address);
+    const mintPrices = await priceByMint().catch(() => new Map());
+    const wallet = await fetchWallet(address, [...mintPrices.keys()]);
     await renderWallet(wallet);
   } catch (err) {
     showWalletError(err instanceof SolanaError ? err.message : 'Wallet lookup failed. Try again in a moment.');

@@ -3,14 +3,20 @@
 // Safety contract: this module NEVER requests a signature, NEVER builds or
 // sends a transaction, and NEVER asks for a seed phrase or private key.
 // Wallet connection uses Phantom's connect() only to read the public key.
-// All chain reads go through the public mainnet RPC:
+// All chain reads go through public mainnet RPCs:
 //   - getBalance
-//   - getTokenAccountsByOwner (jsonParsed, SPL Token + Token-2022 programs)
+//   - getMultipleAccounts over derived associated token accounts (ATAs)
+// Public endpoints block the heavy getTokenAccountsByOwner method with
+// HTTP 403 (verified Dec 2026 on mainnet-beta + publicnode, from both a
+// datacenter IP and a residential phone), so holdings are read by deriving
+// the ATA for each candidate mint from the screener and batch-reading those
+// accounts instead — a light method public RPCs still serve.
 
-export const SOLANA_RPC_URL = 'https://api.mainnet-beta.solana.com';
+export const SOLANA_RPC_URL = 'https://solana-rpc.publicnode.com';
 // Public RPCs rate-limit aggressively; fall back to a second public endpoint
 // when the primary returns 403/429/5xx or blocks a method.
-const RPC_ENDPOINTS = [SOLANA_RPC_URL, 'https://solana-rpc.publicnode.com'];
+const RPC_ENDPOINTS = [SOLANA_RPC_URL, 'https://api.mainnet-beta.solana.com'];
+const ATA_PROGRAM = 'ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL';
 export const WRAPPED_SOL_MINT = 'So11111111111111111111111111111111111111112';
 
 const TOKEN_PROGRAM = 'TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA';
@@ -97,20 +103,124 @@ export async function fetchSolBalance(address) {
   return lamports / 1e9;
 }
 
-async function fetchTokenAccountsForProgram(address, programId) {
-  const result = await rpc('getTokenAccountsByOwner', [
-    address,
-    { programId },
-    { encoding: 'jsonParsed' },
-  ]);
-  const accounts = result?.value ?? [];
+/* ---- base58 + ATA derivation (no dependencies) ---- */
+
+const B58_ALPHABET = '123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz';
+
+export function base58Decode(str) {
+  let n = 0n;
+  for (const c of str) {
+    const i = B58_ALPHABET.indexOf(c);
+    if (i < 0) throw new SolanaError('INVALID_ADDRESS', `Invalid base58 character: ${c}`);
+    n = n * 58n + BigInt(i);
+  }
+  let hex = n === 0n ? '' : n.toString(16);
+  if (hex.length % 2) hex = '0' + hex;
+  const bytes = [];
+  for (let i = 0; i < hex.length; i += 2) bytes.push(parseInt(hex.slice(i, i + 2), 16));
+  let pad = 0;
+  while (pad < str.length && str[pad] === '1') pad++;
+  return new Uint8Array([...new Array(pad).fill(0), ...bytes]);
+}
+
+export function base58Encode(bytes) {
+  let n = 0n;
+  for (const b of bytes) n = n * 256n + BigInt(b);
+  let s = '';
+  while (n > 0n) {
+    s = B58_ALPHABET[Number(n % 58n)] + s;
+    n /= 58n;
+  }
+  let pad = 0;
+  while (pad < bytes.length && bytes[pad] === 0) pad++;
+  return '1'.repeat(pad) + s;
+}
+
+const ED_P = 2n ** 255n - 19n;
+function powmod(base, exp, mod) {
+  let result = 1n;
+  let b = ((base % mod) + mod) % mod;
+  let e = exp;
+  while (e > 0n) {
+    if (e & 1n) result = (result * b) % mod;
+    b = (b * b) % mod;
+    e >>= 1n;
+  }
+  return result;
+}
+const ED_D = ((-121665n * powmod(121666n, ED_P - 2n, ED_P)) % ED_P + ED_P) % ED_P;
+
+function isOnCurve(bytes) {
+  let y = 0n;
+  for (let i = 31; i >= 0; i--) y = (y << 8n) | BigInt(bytes[i]);
+  y &= (1n << 255n) - 1n; // strip sign bit
+  if (y >= ED_P) return false;
+  const yy = (y * y) % ED_P;
+  const u = (yy - 1n + ED_P) % ED_P;
+  const v = (ED_D * yy + 1n) % ED_P;
+  const x2 = (u * powmod(v, ED_P - 2n, ED_P)) % ED_P;
+  const legendre = powmod(x2, (ED_P - 1n) / 2n, ED_P);
+  return legendre === 0n || legendre === 1n;
+}
+
+async function deriveAta(ownerBytes, mintBytes, tokenProgramBytes) {
+  const ataProgramBytes = base58Decode(ATA_PROGRAM);
+  const marker = new TextEncoder().encode('ProgramDerivedAddress');
+  for (let bump = 255; bump >= 0; bump--) {
+    const buf = new Uint8Array(
+      ownerBytes.length + tokenProgramBytes.length + mintBytes.length + 1 + ataProgramBytes.length + marker.length,
+    );
+    let off = 0;
+    for (const part of [ownerBytes, tokenProgramBytes, mintBytes, new Uint8Array([bump]), ataProgramBytes, marker]) {
+      buf.set(part, off);
+      off += part.length;
+    }
+    const hash = new Uint8Array(await crypto.subtle.digest('SHA-256', buf));
+    if (!isOnCurve(hash)) return base58Encode(hash);
+  }
+  throw new SolanaError('RPC', 'Could not derive associated token account.');
+}
+
+/**
+ * Read holdings for candidate mints by deriving each mint's associated
+ * token account (SPL Token + Token-2022) and batch-reading them with
+ * getMultipleAccounts (100 accounts per call).
+ */
+async function fetchHoldingsByAta(address, candidateMints) {
+  const ownerBytes = base58Decode(address);
+  const programs = [base58Decode(TOKEN_PROGRAM), base58Decode(TOKEN_2022_PROGRAM)];
+  const ataToMint = new Map();
+  for (const mint of candidateMints) {
+    let mintBytes;
+    try {
+      mintBytes = base58Decode(mint);
+    } catch {
+      continue;
+    }
+    if (mintBytes.length !== 32) continue;
+    for (const programBytes of programs) {
+      const ata = await deriveAta(ownerBytes, mintBytes, programBytes);
+      ataToMint.set(ata, mint);
+    }
+  }
+  const atas = [...ataToMint.keys()];
   const holdings = [];
-  for (const acc of accounts) {
-    const info = acc?.account?.data?.parsed?.info;
-    if (!info) continue;
-    const amount = info.tokenAmount?.uiAmount;
-    if (typeof amount !== 'number' || amount <= 0) continue;
-    holdings.push({ mint: info.mint, amount, decimals: info.tokenAmount?.decimals ?? null });
+  for (let i = 0; i < atas.length; i += 100) {
+    const batch = atas.slice(i, i + 100);
+    const result = await rpc('getMultipleAccounts', [batch, { encoding: 'jsonParsed' }]);
+    const accounts = result?.value ?? [];
+    accounts.forEach((acc, j) => {
+      const info = acc?.data?.parsed?.info;
+      if (!info) return;
+      const amount = info.tokenAmount?.uiAmount;
+      if (typeof amount !== 'number' || amount <= 0) return;
+      holdings.push({
+        mint: info.mint || ataToMint.get(batch[j]),
+        amount,
+        decimals: info.tokenAmount?.decimals ?? null,
+      });
+    });
+    if (i + 100 < atas.length) await sleep(250); // stay friendly to public RPCs
   }
   return holdings;
 }
@@ -122,7 +232,7 @@ async function fetchTokenAccountsForProgram(address, programId) {
  * block that method, in which case the SOL balance still returns and
  * `holdingsError` explains the gap instead of failing the whole lookup.
  */
-export async function fetchWallet(address) {
+export async function fetchWallet(address, candidateMints = []) {
   const clean = (address || '').trim();
   if (!isValidSolanaAddress(clean)) {
     throw new SolanaError('INVALID_ADDRESS', 'That does not look like a Solana public address (base58, 32–44 characters).');
@@ -131,14 +241,16 @@ export async function fetchWallet(address) {
   // not latency-critical.
   const solBalance = await fetchSolBalance(clean);
   let holdingsError = null;
-  const spl = await fetchTokenAccountsForProgram(clean, TOKEN_PROGRAM).catch((err) => {
-    holdingsError = err instanceof SolanaError ? err.message : 'Token holdings lookup failed.';
-    return [];
-  });
-  const spl2022 = await fetchTokenAccountsForProgram(clean, TOKEN_2022_PROGRAM).catch(() => []);
+  let holdings = [];
+  if (candidateMints.length) {
+    holdings = await fetchHoldingsByAta(clean, candidateMints).catch((err) => {
+      holdingsError = err instanceof SolanaError ? err.message : 'Token holdings lookup failed.';
+      return [];
+    });
+  }
   // Merge duplicate mints across programs.
   const byMint = new Map();
-  for (const h of [...spl, ...spl2022]) {
+  for (const h of holdings) {
     const prev = byMint.get(h.mint);
     byMint.set(h.mint, prev ? { ...prev, amount: prev.amount + h.amount } : h);
   }
