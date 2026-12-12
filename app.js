@@ -2,7 +2,7 @@
 // Data modes: 'live' (CoinGecko API) and 'sample' (fictional preview data,
 // always banner-labelled). Sample numbers are never shown as live data.
 
-import { computeRisk } from './risk.js?v=4';
+import { computeRisk } from './risk.js?v=5';
 import {
   loadSettings,
   saveSettings,
@@ -12,7 +12,7 @@ import {
   fetchMintMap,
   coinGeckoUrl,
   CoinGeckoError,
-} from './coingecko.js?v=4';
+} from './coingecko.js?v=5';
 import {
   connectPhantom,
   fetchWallet,
@@ -21,8 +21,8 @@ import {
   solscanAccountUrl,
   SolanaError,
   WRAPPED_SOL_MINT,
-} from './solana.js?v=4';
-import { SAMPLE_TOKENS } from './sample-data.js?v=4';
+} from './solana.js?v=5';
+import { SAMPLE_TOKENS } from './sample-data.js?v=5';
 
 const $ = (id) => document.getElementById(id);
 
@@ -437,6 +437,29 @@ async function selectToken(id) {
   state.selectedId = id;
   renderTable();
   renderDetail();
+  // On narrow screens the detail panel is a slide-over sheet.
+  document.body.classList.add('detail-open');
+}
+
+/* ---------------- view switching (app shell) ---------------- */
+
+const VIEWS = ['screener', 'wallet', 'formula'];
+
+function showView(name) {
+  if (!VIEWS.includes(name)) name = 'screener';
+  for (const view of VIEWS) {
+    $('view-' + view).classList.toggle('is-active', view === name);
+  }
+  document.querySelectorAll('.nav-item[data-view]').forEach((btn) => {
+    const active = btn.dataset.view === name;
+    btn.classList.toggle('is-active', active);
+    if (active) btn.setAttribute('aria-current', 'page');
+    else btn.removeAttribute('aria-current');
+  });
+  if (location.hash !== '#' + name) {
+    history.replaceState(null, '', '#' + name);
+  }
+  if (name === 'screener' && state.selectedId) renderDetail();
 }
 
 function renderDetail() {
@@ -746,6 +769,15 @@ function renderAll() {
 }
 
 function bindEvents() {
+  document.querySelectorAll('.nav-item[data-view]').forEach((btn) => {
+    btn.addEventListener('click', () => showView(btn.dataset.view));
+  });
+  $('detailClose').addEventListener('click', () => document.body.classList.remove('detail-open'));
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') document.body.classList.remove('detail-open');
+  });
+  showView(location.hash.replace('#', '') || 'screener');
+
   ['searchInput', 'bandFilter', 'minVolumeFilter', 'mcapFilter'].forEach((id) => {
     $(id).addEventListener('input', renderTable);
     $(id).addEventListener('change', renderTable);
