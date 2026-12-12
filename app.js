@@ -2,7 +2,7 @@
 // Data modes: 'live' (CoinGecko API) and 'sample' (fictional preview data,
 // always banner-labelled). Sample numbers are never shown as live data.
 
-import { computeRisk } from './risk.js?v=5';
+import { computeRisk } from './risk.js?v=8';
 import {
   loadSettings,
   saveSettings,
@@ -12,7 +12,7 @@ import {
   fetchMintMap,
   coinGeckoUrl,
   CoinGeckoError,
-} from './coingecko.js?v=5';
+} from './coingecko.js?v=8';
 import {
   connectPhantom,
   fetchWallet,
@@ -21,8 +21,8 @@ import {
   solscanAccountUrl,
   SolanaError,
   WRAPPED_SOL_MINT,
-} from './solana.js?v=5';
-import { SAMPLE_TOKENS } from './sample-data.js?v=5';
+} from './solana.js?v=8';
+import { SAMPLE_TOKENS } from './sample-data.js?v=8';
 
 const $ = (id) => document.getElementById(id);
 
@@ -32,6 +32,7 @@ const state = {
   tokens: [], // enriched: raw markets entry + .risk
   sort: { key: 'rank', dir: 1 },
   selectedId: null,
+  band: 'all',
   fetchedAt: null,
   fromCache: false,
   pages: 0,
@@ -98,7 +99,7 @@ function drawSparkline(canvas, prices, positive, { lineWidth = 1.6, fill = true 
 
   const pts = (prices || []).filter((p) => typeof p === 'number' && Number.isFinite(p));
   if (pts.length < 2) {
-    ctx.fillStyle = '#7d8ea3';
+    ctx.fillStyle = '#8a93a3';
     ctx.font = '11px Fira Sans, sans-serif';
     ctx.fillText('no chart data', 6, h / 2 + 4);
     return;
@@ -109,7 +110,7 @@ function drawSparkline(canvas, prices, positive, { lineWidth = 1.6, fill = true 
   const pad = 3;
   const x = (i) => pad + (i / (pts.length - 1)) * (w - pad * 2);
   const y = (p) => h - pad - ((p - min) / span) * (h - pad * 2);
-  const color = positive ? '#22c55e' : '#ef4444';
+  const color = positive ? '#1d7a4c' : '#b8322a';
 
   if (fill) {
     ctx.beginPath();
@@ -117,7 +118,10 @@ function drawSparkline(canvas, prices, positive, { lineWidth = 1.6, fill = true 
     ctx.lineTo(x(pts.length - 1), h);
     ctx.lineTo(x(0), h);
     ctx.closePath();
-    ctx.fillStyle = positive ? 'rgba(34,197,94,.14)' : 'rgba(239,68,68,.14)';
+    const grad = ctx.createLinearGradient(0, 0, 0, h);
+    grad.addColorStop(0, positive ? 'rgba(29,122,76,.16)' : 'rgba(184,50,42,.14)');
+    grad.addColorStop(1, 'rgba(255,255,255,0)');
+    ctx.fillStyle = grad;
     ctx.fill();
   }
   ctx.beginPath();
@@ -140,13 +144,13 @@ function setModeBadge() {
   badge.className = 'mode-badge';
   if (state.mode === 'live') {
     badge.classList.add('mode-live');
-    badge.textContent = 'LIVE DATA';
+    badge.textContent = 'Live';
   } else if (state.mode === 'sample') {
     badge.classList.add('mode-sample');
-    badge.textContent = 'SAMPLE DATA';
+    badge.textContent = 'Sample data';
   } else {
     badge.classList.add('mode-loading');
-    badge.textContent = state.mode === 'loading' ? 'Loading…' : 'NO KEY';
+    badge.textContent = state.mode === 'loading' ? 'Loading…' : 'Not connected';
   }
   $('sampleBanner').hidden = state.mode !== 'sample';
 }
@@ -226,15 +230,84 @@ function renderKpis() {
   $('kpiVolume').textContent = fmtUSD(totalVol);
 
   if (state.mode === 'sample') {
-    $('kpiFreshness').textContent = 'Sample data (fictional)';
+    $('kpiFreshness').textContent = 'Fictional tokens';
   } else if (state.fetchedAt) {
-    const time = new Date(state.fetchedAt).toLocaleTimeString('en-GB');
-    $('kpiFreshness').textContent = state.fromCache
-      ? `CoinGecko cache · ${time}`
-      : `CoinGecko live · ${time} · ${state.pages} page${state.pages === 1 ? '' : 's'}`;
+    const time = new Date(state.fetchedAt).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' });
+    $('kpiFreshness').textContent = state.fromCache ? `Updated ${time} · cached` : `Updated ${time}`;
+    $('kpiFreshness').title = `CoinGecko · ${state.pages} page${state.pages === 1 ? '' : 's'} fetched`;
   } else {
-    $('kpiFreshness').textContent = '—';
+    $('kpiFreshness').textContent = '';
   }
+
+  renderBandFilter();
+}
+
+/* ---------------- risk distribution / band filter ---------------- */
+
+const BAND_NAMES = ['Lower', 'Moderate', 'High', 'Extreme'];
+
+function renderBandFilter() {
+  const total = state.tokens.length;
+  const counts = Object.fromEntries(BAND_NAMES.map((b) => [b, 0]));
+  for (const t of state.tokens) counts[t.risk.band] = (counts[t.risk.band] || 0) + 1;
+
+  const bar = $('distBar');
+  bar.replaceChildren();
+  for (const band of BAND_NAMES) {
+    if (!counts[band]) continue;
+    const seg = el('div', `dist-seg seg-${band}`);
+    seg.style.flex = `${counts[band]} 1 0`;
+    seg.classList.toggle('is-on', state.band === band);
+    bar.append(seg);
+  }
+  bar.parentElement.classList.toggle('has-filter', state.band !== 'all');
+
+  const group = $('bandFilter');
+  group.replaceChildren();
+  const makeBtn = (value, label, count) => {
+    const btn = el('button', 'band-btn');
+    btn.type = 'button';
+    btn.dataset.band = value;
+    btn.setAttribute('aria-pressed', String(state.band === value));
+    if (value !== 'all') btn.append(el('span', `dot seg-${value}`));
+    btn.append(el('span', '', label), el('span', 'count', String(count)));
+    if (value !== 'all' && total) btn.append(el('span', 'pct', `${Math.round((count / total) * 100)}%`));
+    btn.addEventListener('click', () => setBand(state.band === value ? 'all' : value));
+    return btn;
+  };
+  group.append(makeBtn('all', 'All', total));
+  for (const band of BAND_NAMES) group.append(makeBtn(band, band, counts[band]));
+}
+
+function setBand(band) {
+  state.band = band;
+  renderBandFilter();
+  renderTable();
+}
+
+function resetFilters() {
+  $('searchInput').value = '';
+  $('minVolumeFilter').value = '0';
+  $('mcapFilter').value = 'all';
+  setBand('all');
+}
+
+function bandColor(band) {
+  return `var(--band-${band.toLowerCase()})`;
+}
+
+function riskCell(risk, { inTable = true } = {}) {
+  const cell = el('span', 'risk-cell');
+  cell.style.setProperty('--band-c', bandColor(risk.band));
+  cell.append(el('span', 'risk-num', risk.score.toFixed(0)));
+  const meter = el('span', 'risk-meter');
+  meter.setAttribute('aria-hidden', 'true');
+  const fill = el('span');
+  fill.style.width = `${Math.max(3, Math.min(100, risk.score))}%`;
+  fill.style.background = bandColor(risk.band);
+  meter.append(fill);
+  cell.append(meter, el('span', `band-label band-${risk.band}${inTable ? ' in-table' : ''}`, risk.band));
+  return cell;
 }
 
 /* ---------------- screener table ---------------- */
@@ -242,7 +315,7 @@ function renderKpis() {
 function currentFilters() {
   return {
     search: $('searchInput').value.trim().toLowerCase(),
-    band: $('bandFilter').value,
+    band: state.band,
     minVolume: Number($('minVolumeFilter').value) || 0,
     mcap: $('mcapFilter').value,
   };
@@ -328,6 +401,8 @@ function renderTable() {
   const visible = sortedTokens(state.tokens.filter((t) => passesFilters(t, filters)));
   const tbody = $('tokenRows');
   tbody.replaceChildren();
+  const sparkHeader = document.querySelector('#tokenTable th.col-spark');
+  const sparkVisible = sparkHeader && getComputedStyle(sparkHeader).display !== 'none';
 
   for (const t of visible) {
     const tr = el('tr');
@@ -338,14 +413,14 @@ function renderTable() {
 
     tr.append(el('td', 'num col-rank', t.market_cap_rank ? String(t.market_cap_rank) : '—'));
 
-    const tokenCell = el('td');
+    const tokenCell = el('td', 'col-token');
     const wrap = el('div', 'token-cell');
     wrap.append(tokenIcon(t));
     const nameWrap = el('div');
-    const nameLine = el('div');
+    const nameLine = el('div', 'name-line');
     nameLine.append(el('span', 'token-name', t.name || t.id));
     if (t.risk.dataQuality === 'partial') {
-      const tag = el('span', 'partial-tag', 'partial data');
+      const tag = el('span', 'partial-tag', 'partial');
       tag.title = `Missing inputs: ${t.risk.missing.join(', ')}`;
       nameLine.append(tag);
     }
@@ -354,23 +429,24 @@ function renderTable() {
     tokenCell.append(wrap);
     tr.append(tokenCell);
 
-    tr.append(el('td', 'num', fmtPrice(t.current_price)));
-    const c1 = pctCell(t.price_change_percentage_1h_in_currency);
-    c1.classList.add('col-optional');
-    tr.append(c1);
-    tr.append(pctCell(t.price_change_percentage_24h_in_currency));
-    tr.append(pctCell(t.price_change_percentage_7d_in_currency));
-    tr.append(el('td', 'num col-hide-mobile', fmtUSD(t.total_volume)));
-    tr.append(el('td', 'num col-hide-mobile', fmtUSD(t.market_cap)));
-
-    const riskTd = el('td', 'num');
-    const riskCell = el('span', 'risk-cell');
-    riskCell.append(el('span', 'risk-num', t.risk.score.toFixed(0)));
-    riskCell.append(el('span', `band-chip band-${t.risk.band}`, t.risk.band));
-    riskTd.append(riskCell);
+    const riskTd = el('td', 'col-risk');
+    riskTd.append(riskCell(t.risk));
     tr.append(riskTd);
 
-    const sparkTd = el('td', 'col-optional');
+    tr.append(el('td', 'num col-price', fmtPrice(t.current_price)));
+    const c24 = pctCell(t.price_change_percentage_24h_in_currency);
+    c24.classList.add('col-24h');
+    tr.append(c24);
+    const c7 = pctCell(t.price_change_percentage_7d_in_currency);
+    c7.classList.add('col-7d');
+    tr.append(c7);
+    const c1 = pctCell(t.price_change_percentage_1h_in_currency);
+    c1.classList.add('col-1h');
+    tr.append(c1);
+    tr.append(el('td', 'num col-vol', fmtUSD(t.total_volume)));
+    tr.append(el('td', 'num col-mcap', fmtUSD(t.market_cap)));
+
+    const sparkTd = el('td', 'col-spark');
     const canvas = document.createElement('canvas');
     canvas.className = 'spark';
     canvas.width = 96;
@@ -389,13 +465,21 @@ function renderTable() {
     });
     tbody.append(tr);
 
-    requestAnimationFrame(() => {
-      drawSparkline(canvas, t.sparkline_in_7d?.price, (t.price_change_percentage_7d_in_currency ?? 0) >= 0);
-    });
+    if (sparkVisible) {
+      requestAnimationFrame(() => {
+        drawSparkline(canvas, t.sparkline_in_7d?.price, (t.price_change_percentage_7d_in_currency ?? 0) >= 0);
+      });
+    }
   }
 
   $('emptyState').hidden = visible.length > 0;
-  $('resultCount').textContent = `Showing ${visible.length} of ${state.tokens.length} tokens`;
+  $('resultCount').textContent =
+    visible.length === state.tokens.length
+      ? `${state.tokens.length} tokens`
+      : `${visible.length} of ${state.tokens.length} tokens`;
+  const filtered =
+    filters.search || filters.band !== 'all' || filters.minVolume > 0 || filters.mcap !== 'all';
+  $('resetFilters').hidden = !filtered;
 
   // Header sort indicators
   document.querySelectorAll('#tokenTable thead th[data-sort]').forEach((th) => {
@@ -427,10 +511,9 @@ function factorValueText(name, factor) {
 }
 
 function statRow(dt, dd, ddClass) {
-  const frag = document.createDocumentFragment();
-  frag.append(el('dt', '', dt));
-  frag.append(el('dd', ddClass || '', dd));
-  return frag;
+  const row = el('div');
+  row.append(el('dt', '', dt), el('dd', ddClass || '', dd));
+  return row;
 }
 
 async function selectToken(id) {
@@ -484,9 +567,12 @@ function renderDetail() {
   $('detailSymbol').textContent = (t.symbol || '').toUpperCase();
   $('detailRank').textContent = t.market_cap_rank ? `#${t.market_cap_rank}` : '—';
   $('detailRiskScore').textContent = t.risk.score.toFixed(1);
-  const bandChip = $('detailRiskBand');
-  bandChip.className = `band-chip band-${t.risk.band}`;
-  bandChip.textContent = t.risk.band;
+  const bandLabel = $('detailRiskBand');
+  bandLabel.className = `band-label band-${t.risk.band}`;
+  bandLabel.textContent = `${t.risk.band} risk`;
+  const pin = $('detailPin');
+  pin.style.left = `${Math.max(0, Math.min(100, t.risk.score))}%`;
+  pin.style.borderColor = bandColor(t.risk.band);
 
   const chartResult = drawSparkline(
     $('detailChart'),
@@ -494,8 +580,8 @@ function renderDetail() {
     (t.price_change_percentage_7d_in_currency ?? 0) >= 0,
     { lineWidth: 2 },
   );
-  $('chartMin').textContent = chartResult ? `low ${fmtPrice(chartResult.min)}` : '';
-  $('chartMax').textContent = chartResult ? `high ${fmtPrice(chartResult.max)}` : '';
+  $('chartMin').textContent = chartResult ? `L ${fmtPrice(chartResult.min)}` : '';
+  $('chartMax').textContent = chartResult ? `H ${fmtPrice(chartResult.max)}` : '';
 
   const stats = $('detailStats');
   stats.replaceChildren();
@@ -520,8 +606,11 @@ function renderDetail() {
   for (const [name, factor] of Object.entries(t.risk.factors)) {
     const row = el('div', 'factor-row');
     const head = el('div', 'factor-head');
-    head.append(el('span', '', `${FACTOR_LABELS[name]} · ${factorValueText(name, factor)}`));
-    head.append(el('span', 'factor-pts', `${factor.points} / ${factor.max}`));
+    const label = el('span');
+    label.append(el('span', 'factor-name', FACTOR_LABELS[name]), el('span', 'factor-val', ` · ${factorValueText(name, factor)}`));
+    const pts = el('span', 'factor-pts', String(factor.points));
+    pts.append(el('span', 'of', ` / ${factor.max}`));
+    head.append(label, pts);
     const bar = el('div', 'factor-bar');
     const fill = el('div', 'factor-fill');
     const pct = factor.max ? (factor.points / factor.max) * 100 : 0;
@@ -542,7 +631,7 @@ function renderDetail() {
 
   const cgLink = $('detailCgLink');
   cgLink.href = state.mode === 'sample' ? 'https://www.coingecko.com/en/api' : coinGeckoUrl(t.id);
-  cgLink.textContent = state.mode === 'sample' ? 'CoinGecko API (sample mode)' : 'View on CoinGecko';
+  cgLink.textContent = state.mode === 'sample' ? 'CoinGecko API' : 'View on CoinGecko';
 
   const solscan = $('detailSolscanLink');
   const mintNote = $('detailMintNote');
@@ -558,6 +647,7 @@ function renderDetail() {
           solscan.href = solscanTokenUrl(mint);
           solscan.hidden = false;
           mintNote.textContent = `Mint ${shortAddress(mint)}`;
+          mintNote.title = mint;
         } else {
           mintNote.textContent = 'No Solana mint listed on CoinGecko for this coin.';
         }
@@ -599,6 +689,7 @@ async function renderWallet(wallet) {
   state.wallet = wallet;
   $('walletError').hidden = true;
   $('walletResult').hidden = false;
+  $('walletEmpty').hidden = true;
 
   const addrLink = $('walletAddress');
   addrLink.textContent = shortAddress(wallet.address);
@@ -651,7 +742,7 @@ async function renderWallet(wallet) {
     bar.append(seg);
     const item = el('span');
     const dot = el('span', `dot seg-${band}`);
-    item.append(dot, document.createTextNode(`${band} ${((bandValue[band] / matchedValue) * 100).toFixed(0)}%`));
+    item.append(dot, document.createTextNode(`${band} · ${((bandValue[band] / matchedValue) * 100).toFixed(0)}% · ${fmtUSD(bandValue[band])}`));
     legend.append(item);
   }
   if (matchedValue <= 0) {
@@ -665,11 +756,8 @@ async function renderWallet(wallet) {
     tr.append(el('td', '', r.label));
     tr.append(el('td', 'num', fmtAmount(r.amount)));
     tr.append(el('td', 'num', fmtUSD(r.value)));
-    const riskTd = el('td', 'num');
-    const chip = el('span', 'risk-cell');
-    chip.append(el('span', 'risk-num', r.token.risk.score.toFixed(0)));
-    chip.append(el('span', `band-chip band-${r.token.risk.band}`, r.token.risk.band));
-    riskTd.append(chip);
+    const riskTd = el('td');
+    riskTd.append(riskCell(r.token.risk, { inTable: false }));
     tr.append(riskTd);
     tbody.append(tr);
   }
@@ -693,7 +781,7 @@ async function renderWallet(wallet) {
     tr.append(labelCell);
     tr.append(el('td', 'num', fmtAmount(h.amount)));
     tr.append(el('td', 'num', h.value !== null ? fmtUSD(h.value) : '—'));
-    tr.append(el('td', 'num', '—'));
+    tr.append(el('td', 'flat', 'Unrated'));
     tbody.append(tr);
   }
 
@@ -758,6 +846,7 @@ function openSettings() {
 
 function closeSettings() {
   $('settingsModal').hidden = true;
+  $('settingsBtn').focus();
 }
 
 /* ---------------- wiring ---------------- */
@@ -774,11 +863,22 @@ function bindEvents() {
   });
   $('detailClose').addEventListener('click', () => document.body.classList.remove('detail-open'));
   document.addEventListener('keydown', (e) => {
-    if (e.key === 'Escape') document.body.classList.remove('detail-open');
+    if (e.key !== 'Escape') return;
+    if (!$('settingsModal').hidden) closeSettings();
+    else document.body.classList.remove('detail-open');
   });
+  document.addEventListener('click', (e) => {
+    if (!document.body.classList.contains('detail-open')) return;
+    if (window.matchMedia('(min-width: 1141px)').matches) return;
+    if (!e.target.isConnected || $('detailPanel').contains(e.target) || e.target.closest('#tokenRows')) return;
+    document.body.classList.remove('detail-open');
+  });
+  $('resetFilters').addEventListener('click', resetFilters);
+  $('emptyReset').addEventListener('click', resetFilters);
+  $('sampleAddKeyBtn').addEventListener('click', openSettings);
   showView(location.hash.replace('#', '') || 'screener');
 
-  ['searchInput', 'bandFilter', 'minVolumeFilter', 'mcapFilter'].forEach((id) => {
+  ['searchInput', 'minVolumeFilter', 'mcapFilter'].forEach((id) => {
     $(id).addEventListener('input', renderTable);
     $(id).addEventListener('change', renderTable);
   });
@@ -854,9 +954,14 @@ function bindEvents() {
     checkAddress($('addressInput').value);
   });
 
+  let resizeTimer;
   window.addEventListener('resize', () => {
-    if (state.selectedId) renderDetail();
-    renderTable();
+    clearTimeout(resizeTimer);
+    resizeTimer = setTimeout(() => {
+      if (state.mode !== 'live' && state.mode !== 'sample') return;
+      if (state.selectedId) renderDetail();
+      renderTable();
+    }, 150);
   });
 }
 

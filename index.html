@@ -3,277 +3,357 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="theme-color" content="#F3F5F8">
 <title>LongTail Radar — Solana Long-Tail Token Risk Screener</title>
 <meta name="description" content="Screen Solana long-tail tokens by transparent market risk. CoinGecko market data + read-only Solana wallet exposure. Not financial advice.">
 <link rel="stylesheet" href="assets/fonts/fonts.css">
-<link rel="stylesheet" href="styles.css?v=5">
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ccircle cx='16' cy='16' r='13' fill='none' stroke='%2322C55E' stroke-width='2.5'/%3E%3Ccircle cx='16' cy='16' r='7' fill='none' stroke='%2322C55E' stroke-width='2'/%3E%3Ccircle cx='16' cy='16' r='2.4' fill='%2322C55E'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="styles.css?v=8">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%2314213D'/%3E%3Ccircle cx='16' cy='16' r='9' fill='none' stroke='%23F3F5F8' stroke-width='2'/%3E%3Cpath d='M16 16 23 9' stroke='%23F3F5F8' stroke-width='2' stroke-linecap='round'/%3E%3Ccircle cx='16' cy='16' r='2.2' fill='%23F3F5F8'/%3E%3C/svg%3E">
 </head>
 <body>
-<div class="shell">
-  <aside class="sidebar">
-    <div class="brand">
-      <svg class="brand-icon" viewBox="0 0 32 32" aria-hidden="true"><circle cx="16" cy="16" r="13" fill="none" stroke="currentColor" stroke-width="2.5"/><circle cx="16" cy="16" r="7" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="16" cy="16" r="2.4" fill="currentColor"/><path d="M16 16 L26 8" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
-      <div class="brand-text">
-        <h1>LongTail Radar</h1>
-        <p class="tagline">Solana long-tail token risk screener</p>
-      </div>
-    </div>
+<a class="skip-link" href="#appMain">Skip to content</a>
 
-    <nav class="side-nav" aria-label="Views">
+<header class="topbar">
+  <div class="topbar-inner">
+    <a class="brand" href="#screener" aria-label="LongTail Radar home">
+      <span class="brand-mark" aria-hidden="true">
+        <svg viewBox="0 0 32 32"><circle cx="16" cy="16" r="9" fill="none" stroke="currentColor" stroke-width="2"/><path d="M16 16 23 9" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><circle cx="16" cy="16" r="2.2" fill="currentColor"/></svg>
+      </span>
+      <span class="brand-text">
+        <span class="brand-name">LongTail Radar</span>
+        <span class="brand-sub">Solana risk screener</span>
+      </span>
+    </a>
+
+    <nav class="tabs" aria-label="Views">
       <button type="button" class="nav-item is-active" data-view="screener" aria-current="page">
-        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="12" cy="12" r="4.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M12 12 18.5 5.5" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><circle cx="12" cy="12" r="1.3" fill="currentColor"/></svg>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h10" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
         <span>Screener</span>
       </button>
       <button type="button" class="nav-item" data-view="wallet">
         <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="6" width="18" height="13" rx="2.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M3 10h18" stroke="currentColor" stroke-width="2"/><circle cx="16.5" cy="14.5" r="1.4" fill="currentColor"/></svg>
-        <span>Wallet Exposure</span>
+        <span>Wallet exposure</span>
       </button>
       <button type="button" class="nav-item" data-view="formula">
-        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 5H8l6 7-6 7h10" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
-        <span>Risk Formula</span>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 19V5M4 19h16M8 15l3-4 3 2 5-6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        <span>Methodology</span>
       </button>
     </nav>
 
-    <div class="sidebar-foot">
-      <span id="modeBadge" class="mode-badge mode-loading">Loading…</span>
-      <div class="sidebar-actions">
-        <button id="refreshBtn" class="btn btn-ghost" type="button">
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 12a9 9 0 1 1-2.64-6.36M21 3v6h-6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
-          Refresh
-        </button>
-        <button id="settingsBtn" class="btn btn-ghost" type="button">
-          <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3.2" fill="none" stroke="currentColor" stroke-width="2"/><path d="M19.4 15a1.7 1.7 0 0 0 .34 1.87l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06A1.7 1.7 0 0 0 15 19.4a1.7 1.7 0 0 0-1 1.55V21a2 2 0 1 1-4 0v-.09A1.7 1.7 0 0 0 9 19.4a1.7 1.7 0 0 0-1.87.34l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.7 1.7 0 0 0 4.6 15a1.7 1.7 0 0 0-1.55-1H3a2 2 0 1 1 0-4h.09A1.7 1.7 0 0 0 4.6 9a1.7 1.7 0 0 0-.34-1.87l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.7 1.7 0 0 0 9 4.6a1.7 1.7 0 0 0 1-1.55V3a2 2 0 1 1 4 0v.09c.24.7.86 1.3 1.55 1.51.6.19 1.26.08 1.87-.34l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.7 1.7 0 0 0 19.4 9c.24.7.86 1.3 1.51 1.55H21a2 2 0 1 1 0 4h-.09c-.7.24-1.3.86-1.51 1.55Z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg>
-          API Key
-        </button>
-      </div>
-      <p class="attribution">
-        Data by <a href="https://www.coingecko.com/en/api" target="_blank" rel="noopener">CoinGecko</a> · Powered by Solana<br>
-        Long Tail Hackathon entry. Not financial advice.
-      </p>
+    <div class="topbar-status">
+      <span id="modeBadge" class="mode-badge mode-loading">Loading</span>
+      <span class="freshness" id="kpiFreshness"></span>
+      <button id="refreshBtn" class="icon-btn" type="button" aria-label="Refresh data" title="Refresh data">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 12a9 9 0 1 1-2.64-6.36M21 3v6h-6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      </button>
+      <button id="settingsBtn" class="btn btn-quiet" type="button">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="8" cy="15" r="4" fill="none" stroke="currentColor" stroke-width="2"/><path d="m11 12 9-9M17 6l3 3M15 8l2 2" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+        <span>API key</span>
+      </button>
     </div>
-  </aside>
+  </div>
+</header>
 
-  <div class="main-col">
-    <div id="sampleBanner" class="sample-banner" hidden>
-      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 2.5 20h19L12 3Z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><path d="M12 10v4.5" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><circle cx="12" cy="17.2" r="1.1" fill="currentColor"/></svg>
-      <span><strong>SAMPLE DATA — not live market data.</strong> Fictional tokens for UI review only. Add a CoinGecko key to load live Solana market data.</span>
-    </div>
+<div id="sampleBanner" class="sample-banner" hidden role="note">
+  <span class="sample-tag">Sample</span>
+  <span>You are viewing <strong>fictional tokens</strong> for UI review — not live market data.</span>
+  <button type="button" class="link-btn" id="sampleAddKeyBtn">Add a CoinGecko key</button>
+</div>
 
-    <section id="keyPanel" class="key-panel" hidden aria-labelledby="keyPanelTitle">
-      <h2 id="keyPanelTitle">Add your free CoinGecko key to load live data</h2>
-      <p>LongTail Radar reads live market data from the CoinGecko API, which requires a key. A free Demo key takes a minute:</p>
-      <ol>
-        <li>Create a free account at <a href="https://www.coingecko.com/en/api" target="_blank" rel="noopener">coingecko.com/en/api</a> and generate a <strong>Demo</strong> key — or use your Long Tail Hackathon <strong>Analyst</strong> key.</li>
-        <li>Paste it below. The key is stored only in this browser (localStorage) and sent only to CoinGecko as a request header. It is never written into code or this repo.</li>
+<section id="keyPanel" class="onboard" hidden aria-labelledby="keyPanelTitle">
+  <div class="onboard-intro">
+    <p class="eyebrow">Get started</p>
+    <h1 id="keyPanelTitle">Connect market data to start screening</h1>
+    <p>LongTail Radar scores every Solana-ecosystem token from CoinGecko on a transparent 0–100 risk scale. Add a free API key for live data, or explore the interface with fictional sample tokens.</p>
+  </div>
+
+  <div class="onboard-grid">
+    <form id="keyForm" class="card onboard-card">
+      <h2>Use live CoinGecko data</h2>
+      <ol class="steps">
+        <li>Create a free account at <a href="https://www.coingecko.com/en/api" target="_blank" rel="noopener">coingecko.com/en/api</a> and generate a <strong>Demo</strong> key — or use your hackathon <strong>Analyst</strong> key.</li>
+        <li>Paste it below. It stays in this browser and is sent only to CoinGecko.</li>
       </ol>
-      <form id="keyForm" class="key-form">
-        <fieldset>
-          <legend>Key type</legend>
-          <label><input type="radio" name="keyType" value="demo" checked> Demo (free)</label>
-          <label><input type="radio" name="keyType" value="pro"> Analyst / Pro</label>
-        </fieldset>
-        <label class="key-input-label" for="keyInput">CoinGecko API key</label>
-        <input id="keyInput" type="password" autocomplete="off" spellcheck="false" placeholder="Paste your key…">
-        <div class="key-actions">
-          <button type="submit" class="btn btn-primary">Save key &amp; load live data</button>
-          <button type="button" id="sampleBtn" class="btn btn-ghost">Preview with sample data</button>
-        </div>
-      </form>
+      <fieldset class="segmented" aria-label="Key type">
+        <legend class="field-label">Key type</legend>
+        <label><input type="radio" name="keyType" value="demo" checked><span>Demo (free)</span></label>
+        <label><input type="radio" name="keyType" value="pro"><span>Analyst / Pro</span></label>
+      </fieldset>
+      <label class="field-label" for="keyInput">API key</label>
+      <input id="keyInput" class="input input-mono" type="password" autocomplete="off" spellcheck="false" placeholder="CG-xxxxxxxxxxxxxxxx">
       <p id="keyError" class="form-error" role="alert" hidden></p>
+      <button type="submit" class="btn btn-primary btn-block">Save key and load live data</button>
+    </form>
+
+    <div class="card onboard-card onboard-alt">
+      <h2>Just looking around?</h2>
+      <p>Preview every screen with a clearly labelled set of fictional tokens. Nothing in sample mode is presented as real market data.</p>
+      <button type="button" id="sampleBtn" class="btn btn-secondary btn-block">Preview with sample data</button>
+      <ul class="assurances">
+        <li>No account or wallet needed</li>
+        <li>Switch to live data any time</li>
+      </ul>
+    </div>
+  </div>
+</section>
+
+<main id="appMain" hidden tabindex="-1">
+  <!-- Screener view -->
+  <section class="view is-active" id="view-screener" aria-labelledby="screenerTitle">
+    <div class="overview">
+      <div class="overview-head">
+        <h1 id="screenerTitle">Solana ecosystem</h1>
+        <p class="overview-sub">Market risk across the long tail, scored from five public factors.</p>
+      </div>
+
+      <dl class="readout" aria-label="Market summary">
+        <div><dt>Tokens tracked</dt><dd id="kpiTokens">—</dd></div>
+        <div><dt>Median risk</dt><dd id="kpiMedian">—</dd></div>
+        <div><dt>High + Extreme</dt><dd id="kpiHighShare">—</dd></div>
+        <div><dt>24h volume</dt><dd id="kpiVolume">—</dd></div>
+      </dl>
+    </div>
+
+    <section class="distribution" aria-labelledby="distTitle">
+      <div class="distribution-head">
+        <h2 id="distTitle">Risk distribution</h2>
+        <span class="hint">Select a band to filter the table</span>
+      </div>
+      <div class="dist-bar" id="distBar" aria-hidden="true"></div>
+      <div class="band-filter" id="bandFilter" role="group" aria-label="Filter by risk band"></div>
     </section>
 
-    <main id="appMain" hidden>
-      <!-- Screener view -->
-      <section class="view is-active" id="view-screener" aria-label="Token screener">
-        <section class="kpi-strip" aria-label="Market summary">
-          <div class="kpi"><span class="kpi-label">Tokens tracked</span><span class="kpi-value" id="kpiTokens">—</span></div>
-          <div class="kpi"><span class="kpi-label">Median risk score</span><span class="kpi-value" id="kpiMedian">—</span></div>
-          <div class="kpi"><span class="kpi-label">High + Extreme share</span><span class="kpi-value" id="kpiHighShare">—</span></div>
-          <div class="kpi"><span class="kpi-label">Tracked 24h volume</span><span class="kpi-value" id="kpiVolume">—</span></div>
-          <div class="kpi kpi-wide"><span class="kpi-label">Data</span><span class="kpi-value kpi-small" id="kpiFreshness">—</span></div>
-        </section>
+    <section class="toolbar" aria-label="Screener filters">
+      <div class="search">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7" fill="none" stroke="currentColor" stroke-width="2"/><path d="m20 20-3.8-3.8" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+        <label for="searchInput" class="sr-only">Search tokens</label>
+        <input id="searchInput" class="input" type="search" placeholder="Search name or symbol" autocomplete="off">
+      </div>
+      <div class="select-wrap">
+        <label for="minVolumeFilter">Volume</label>
+        <select id="minVolumeFilter" class="input">
+          <option value="0">Any</option>
+          <option value="10000">$10k+</option>
+          <option value="100000">$100k+</option>
+          <option value="1000000">$1M+</option>
+          <option value="10000000">$10M+</option>
+        </select>
+      </div>
+      <div class="select-wrap">
+        <label for="mcapFilter">Market cap</label>
+        <select id="mcapFilter" class="input">
+          <option value="all">All sizes</option>
+          <option value="micro">Micro (&lt;$10M)</option>
+          <option value="small">Small ($10M–$100M)</option>
+          <option value="mid">Mid ($100M–$1B)</option>
+          <option value="large">Large ($1B+)</option>
+        </select>
+      </div>
+      <button type="button" id="resetFilters" class="link-btn" hidden>Reset filters</button>
+      <p class="result-count" id="resultCount" role="status"></p>
+    </section>
 
-        <section class="controls" aria-label="Screener controls">
-          <div class="control">
-            <label for="searchInput">Search</label>
-            <input id="searchInput" type="search" placeholder="Name or symbol…" autocomplete="off">
-          </div>
-          <div class="control">
-            <label for="bandFilter">Risk band</label>
-            <select id="bandFilter">
-              <option value="all">All bands</option>
-              <option value="Lower">Lower (&lt;25)</option>
-              <option value="Moderate">Moderate (25–49)</option>
-              <option value="High">High (50–74)</option>
-              <option value="Extreme">Extreme (75+)</option>
-            </select>
-          </div>
-          <div class="control">
-            <label for="minVolumeFilter">Min 24h volume</label>
-            <select id="minVolumeFilter">
-              <option value="0">Any</option>
-              <option value="10000">$10k+</option>
-              <option value="100000">$100k+</option>
-              <option value="1000000">$1M+</option>
-              <option value="10000000">$10M+</option>
-            </select>
-          </div>
-          <div class="control">
-            <label for="mcapFilter">Market cap</label>
-            <select id="mcapFilter">
-              <option value="all">All sizes</option>
-              <option value="micro">Micro (&lt;$10M)</option>
-              <option value="small">Small ($10M–$100M)</option>
-              <option value="mid">Mid ($100M–$1B)</option>
-              <option value="large">Large ($1B+)</option>
-            </select>
-          </div>
-          <p class="result-count" id="resultCount" role="status"></p>
-        </section>
-
-        <div class="layout">
-          <section class="table-wrap" aria-label="Token screener">
-            <table id="tokenTable">
-              <thead>
-                <tr>
-                  <th data-sort="rank" scope="col" class="col-rank"><button type="button">#</button></th>
-                  <th data-sort="name" scope="col"><button type="button">Token</button></th>
-                  <th data-sort="price" scope="col" class="num"><button type="button">Price</button></th>
-                  <th data-sort="ch1h" scope="col" class="num col-optional"><button type="button">1h</button></th>
-                  <th data-sort="ch24h" scope="col" class="num"><button type="button">24h</button></th>
-                  <th data-sort="ch7d" scope="col" class="num"><button type="button">7d</button></th>
-                  <th data-sort="volume" scope="col" class="num col-hide-mobile"><button type="button">Volume 24h</button></th>
-                  <th data-sort="mcap" scope="col" class="num col-hide-mobile"><button type="button">Market cap</button></th>
-                  <th data-sort="risk" scope="col" class="num"><button type="button">Risk</button></th>
-                  <th scope="col" class="col-optional"><span class="th-static">7d trend</span></th>
-                </tr>
-              </thead>
-              <tbody id="tokenRows"></tbody>
-            </table>
-            <p id="emptyState" class="empty-state" hidden>No tokens match the current filters.</p>
-          </section>
-
-          <aside class="detail-panel" id="detailPanel" aria-label="Token detail">
-            <button type="button" id="detailClose" class="detail-close" aria-label="Close token detail">
-              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
-            </button>
-            <div id="detailEmpty" class="detail-empty">
-              <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7" fill="none" stroke="currentColor" stroke-width="2"/><path d="m20 20-3.8-3.8" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
-              <p>Select a token to see its risk breakdown, 7-day chart and Solana links.</p>
-            </div>
-            <div id="detailContent" hidden>
-              <div class="detail-head">
-                <img id="detailImg" alt="" width="36" height="36" hidden>
-                <span id="detailImgFallback" class="token-fallback token-fallback-lg" aria-hidden="true">?</span>
-                <div>
-                  <h2 id="detailName">—</h2>
-                  <p class="detail-sub"><span id="detailSymbol"></span> · Rank <span id="detailRank"></span></p>
-                </div>
-                <div class="detail-risk">
-                  <span id="detailRiskScore" class="risk-score-big">—</span>
-                  <span id="detailRiskBand" class="band-chip">—</span>
-                </div>
-              </div>
-              <canvas id="detailChart" width="640" height="220" aria-label="7-day price chart"></canvas>
-              <div class="chart-axis"><span id="chartMin"></span><span>7 days</span><span id="chartMax"></span></div>
-              <dl class="stats-grid" id="detailStats"></dl>
-              <h3>Risk factor breakdown</h3>
-              <div id="factorBars"></div>
-              <p id="detailDataNote" class="data-note" hidden></p>
-              <div class="detail-links">
-                <a id="detailCgLink" class="btn btn-ghost" href="#" target="_blank" rel="noopener">View on CoinGecko</a>
-                <a id="detailSolscanLink" class="btn btn-ghost" href="#" target="_blank" rel="noopener" hidden>Token on Solscan</a>
-                <span id="detailMintNote" class="mint-note"></span>
-              </div>
-            </div>
-          </aside>
+    <div class="layout">
+      <section class="table-wrap" aria-label="Token table">
+        <table id="tokenTable">
+          <thead>
+            <tr>
+              <th data-sort="rank" scope="col" class="num col-rank"><button type="button">#</button></th>
+              <th data-sort="name" scope="col" class="col-token"><button type="button">Token</button></th>
+              <th data-sort="risk" scope="col" class="col-risk"><button type="button">Risk</button></th>
+              <th data-sort="price" scope="col" class="num col-price"><button type="button">Price</button></th>
+              <th data-sort="ch24h" scope="col" class="num col-24h"><button type="button">24h</button></th>
+              <th data-sort="ch7d" scope="col" class="num col-7d"><button type="button">7d</button></th>
+              <th data-sort="ch1h" scope="col" class="num col-1h"><button type="button">1h</button></th>
+              <th data-sort="volume" scope="col" class="num col-vol"><button type="button">Volume 24h</button></th>
+              <th data-sort="mcap" scope="col" class="num col-mcap"><button type="button">Market cap</button></th>
+              <th scope="col" class="col-spark"><span class="th-static">Last 7 days</span></th>
+            </tr>
+          </thead>
+          <tbody id="tokenRows"></tbody>
+        </table>
+        <div id="emptyState" class="empty-state" hidden>
+          <p class="empty-title">No tokens match these filters</p>
+          <button type="button" class="btn btn-secondary" id="emptyReset">Clear all filters</button>
         </div>
       </section>
 
-      <!-- Wallet view -->
-      <section class="view" id="view-wallet" aria-label="Wallet exposure">
-        <section class="wallet-panel" aria-labelledby="walletTitle">
-          <div class="wallet-head">
-            <h2 id="walletTitle">Wallet exposure <span class="readonly-tag">read-only</span></h2>
-            <p>Connect Phantom or paste any public Solana address. LongTail Radar only reads balances — it never requests signatures or transactions, and never asks for a seed phrase.</p>
-          </div>
-          <div class="wallet-controls">
-            <button id="phantomBtn" class="btn btn-primary" type="button">
-              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 3h7a4 4 0 0 1 4 4v10a4 4 0 0 1-4 4h-3V9h3a2 2 0 0 0 0-4h-7Z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><path d="M10 3v18" stroke="currentColor" stroke-width="2"/></svg>
-              Connect Phantom
-            </button>
-            <form id="addressForm" class="address-form">
-              <label for="addressInput">Public address</label>
-              <input id="addressInput" type="text" placeholder="e.g. 7xKz… (public key only)" autocomplete="off" spellcheck="false">
-              <button type="submit" class="btn btn-ghost">Check address</button>
-            </form>
-          </div>
-          <p id="walletError" class="form-error" role="alert" hidden></p>
-          <div id="walletResult" hidden>
-            <div class="wallet-summary">
-              <div><span class="kpi-label">Address</span><a id="walletAddress" class="mono" href="#" target="_blank" rel="noopener"></a></div>
-              <div><span class="kpi-label">SOL balance</span><span id="walletSol" class="mono"></span></div>
-              <div><span class="kpi-label">Matched token value</span><span id="walletMatchedValue" class="mono"></span></div>
-              <div><span class="kpi-label">In High + Extreme</span><span id="walletExposure" class="mono"></span></div>
+      <aside class="detail-panel" id="detailPanel" aria-label="Token detail">
+        <button type="button" id="detailClose" class="icon-btn detail-close" aria-label="Close token detail">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+        </button>
+        <div id="detailEmpty" class="detail-empty">
+          <p>Select a token to see its risk breakdown, 7-day chart and Solana links.</p>
+        </div>
+        <div id="detailContent" hidden>
+          <div class="detail-head">
+            <img id="detailImg" alt="" width="40" height="40" hidden>
+            <span id="detailImgFallback" class="token-fallback token-fallback-lg" aria-hidden="true">?</span>
+            <div class="detail-title">
+              <h2 id="detailName">—</h2>
+              <p class="detail-sub"><span id="detailSymbol"></span> · Rank <span id="detailRank"></span></p>
             </div>
+          </div>
+
+          <div class="score-block">
+            <div class="score-line">
+              <span id="detailRiskScore" class="risk-score-big">—</span>
+              <span class="score-max">/ 100</span>
+              <span id="detailRiskBand" class="band-label">—</span>
+            </div>
+            <div class="score-scale" aria-hidden="true">
+              <div class="score-track">
+                <span class="zone zone-Lower"></span><span class="zone zone-Moderate"></span><span class="zone zone-High"></span><span class="zone zone-Extreme"></span>
+                <span class="score-pin" id="detailPin"></span>
+              </div>
+              <div class="score-ticks"><span>0</span><span>25</span><span>50</span><span>75</span><span>100</span></div>
+            </div>
+          </div>
+
+          <div class="chart-block">
+            <div class="block-head"><h3>Price, 7 days</h3><span class="chart-range"><span id="chartMin"></span> <span id="chartMax"></span></span></div>
+            <canvas id="detailChart" width="640" height="220" aria-label="7-day price chart"></canvas>
+          </div>
+
+          <dl class="stats-grid" id="detailStats"></dl>
+
+          <div class="block-head"><h3>What drives this score</h3><span class="hint">points</span></div>
+          <div id="factorBars" class="factor-list"></div>
+          <p id="detailDataNote" class="data-note" hidden></p>
+
+          <div class="detail-links">
+            <a id="detailCgLink" class="btn btn-secondary" href="#" target="_blank" rel="noopener">View on CoinGecko</a>
+            <a id="detailSolscanLink" class="btn btn-secondary" href="#" target="_blank" rel="noopener" hidden>Solscan</a>
+          </div>
+          <p id="detailMintNote" class="mint-note"></p>
+        </div>
+      </aside>
+    </div>
+  </section>
+
+  <!-- Wallet view -->
+  <section class="view" id="view-wallet" aria-labelledby="walletTitle">
+    <div class="page">
+      <div class="page-head">
+        <h1 id="walletTitle">Wallet exposure</h1>
+        <p>See how much of a Solana wallet sits in each risk band. Read-only — LongTail Radar never requests signatures or transactions, and never asks for a seed phrase.</p>
+      </div>
+
+      <div class="wallet-grid">
+        <div class="card wallet-input">
+          <h2>Check a wallet</h2>
+          <button id="phantomBtn" class="btn btn-primary btn-block" type="button">Connect Phantom (read-only)</button>
+          <div class="or"><span>or paste a public address</span></div>
+          <form id="addressForm" class="address-form">
+            <label for="addressInput" class="sr-only">Public Solana address</label>
+            <input id="addressInput" class="input input-mono" type="text" placeholder="Public key, e.g. 7xKz…" autocomplete="off" spellcheck="false">
+            <button type="submit" class="btn btn-secondary">Check</button>
+          </form>
+          <p id="walletError" class="form-error" role="alert" hidden></p>
+        </div>
+
+        <div class="wallet-output">
+          <div id="walletEmpty" class="card wallet-empty">
+            <h2>What you will see</h2>
+            <ul class="checklist">
+              <li>SOL balance and priced token holdings</li>
+              <li>Share of value in High and Extreme risk bands</li>
+              <li>Each holding scored with the screener formula</li>
+            </ul>
+          </div>
+
+          <div id="walletResult" class="card" hidden>
+            <dl class="wallet-summary">
+              <div><dt>Address</dt><dd><a id="walletAddress" class="mono" href="#" target="_blank" rel="noopener"></a></dd></div>
+              <div><dt>SOL balance</dt><dd id="walletSol" class="mono"></dd></div>
+              <div><dt>Priced value</dt><dd id="walletMatchedValue" class="mono"></dd></div>
+              <div class="summary-key"><dt>In High + Extreme</dt><dd id="walletExposure" class="mono"></dd></div>
+            </dl>
             <div class="exposure-bar" id="exposureBar" role="img" aria-label="Portfolio value by risk band"></div>
             <div class="exposure-legend" id="exposureLegend"></div>
             <div class="holdings-wrap">
               <table class="holdings-table">
-                <thead><tr><th scope="col">Holding</th><th scope="col" class="num">Amount</th><th scope="col" class="num">Value</th><th scope="col" class="num">Risk</th></tr></thead>
+                <thead><tr><th scope="col">Holding</th><th scope="col" class="num">Amount</th><th scope="col" class="num">Value</th><th scope="col">Risk</th></tr></thead>
                 <tbody id="holdingsRows"></tbody>
               </table>
             </div>
-            <p id="walletNote" class="data-note"></p>
+            <p id="walletNote" class="footnote"></p>
           </div>
-        </section>
-      </section>
+        </div>
+      </div>
+    </div>
+  </section>
 
-      <!-- Formula view -->
-      <section class="view" id="view-formula" aria-label="Risk formula">
-        <section class="formula-panel" aria-labelledby="formulaTitle">
-          <h2 id="formulaTitle">How the risk score works</h2>
-          <p>Every token gets a 0–100 score (higher = riskier) from five transparent factors. Bands: <strong>Lower</strong> &lt;25 · <strong>Moderate</strong> 25–49 · <strong>High</strong> 50–74 · <strong>Extreme</strong> 75+. Missing inputs contribute a neutral midpoint and are flagged as partial data — never silently treated as zero.</p>
+  <!-- Methodology view -->
+  <section class="view" id="view-formula" aria-labelledby="formulaTitle">
+    <div class="page page-narrow">
+      <div class="page-head">
+        <h1 id="formulaTitle">How the risk score works</h1>
+        <p>Every token gets a 0–100 score — higher means riskier — built from five transparent factors. Missing inputs contribute a neutral midpoint and are flagged as partial data, never silently treated as zero.</p>
+      </div>
+
+      <div class="card">
+        <h2>Bands</h2>
+        <div class="band-scale">
+          <div class="band-step"><span class="swatch seg-Lower"></span><strong>Lower</strong><span class="mono">0–24</span></div>
+          <div class="band-step"><span class="swatch seg-Moderate"></span><strong>Moderate</strong><span class="mono">25–49</span></div>
+          <div class="band-step"><span class="swatch seg-High"></span><strong>High</strong><span class="mono">50–74</span></div>
+          <div class="band-step"><span class="swatch seg-Extreme"></span><strong>Extreme</strong><span class="mono">75–100</span></div>
+        </div>
+      </div>
+
+      <div class="card">
+        <h2>Factors</h2>
+        <div class="table-scroll">
           <table class="formula-table">
-            <thead><tr><th scope="col">Factor</th><th scope="col" class="num">Max pts</th><th scope="col">Mapping</th></tr></thead>
+            <thead><tr><th scope="col">Factor</th><th scope="col" class="num">Max pts</th><th scope="col">How it maps</th></tr></thead>
             <tbody>
               <tr><td>ATH drawdown</td><td class="num">25</td><td>|ath_change_percentage|, capped at 100%</td></tr>
               <tr><td>7d volatility</td><td class="num">25</td><td>|7d price change|, capped at 100%</td></tr>
-              <tr><td>Liquidity</td><td class="num">20</td><td>24h volume / market cap on a log scale: ≥0.20 → 0 pts, ≤0.005 → 20 pts</td></tr>
-              <tr><td>Market-cap tier</td><td class="num">15</td><td>≥$1B: 0 · ≥$100M: 4 · ≥$10M: 8 · ≥$1M: 12 · below: 15</td></tr>
+              <tr><td>Liquidity</td><td class="num">20</td><td>24h volume ÷ market cap on a log scale: ≥ 0.20 → 0 pts, ≤ 0.005 → 20 pts</td></tr>
+              <tr><td>Market-cap tier</td><td class="num">15</td><td>≥ $1B: 0 · ≥ $100M: 4 · ≥ $10M: 8 · ≥ $1M: 12 · below: 15</td></tr>
               <tr><td>24h shock</td><td class="num">15</td><td>|24h price change|, capped at 50%</td></tr>
             </tbody>
           </table>
-          <p class="disclaimer">The score summarises historical market behaviour (drawdown, volatility, liquidity, size). It does not predict future prices and is <strong>not financial advice</strong>. Always do your own research.</p>
-        </section>
-      </section>
-    </main>
-  </div>
-</div>
+        </div>
+      </div>
+
+      <p class="footnote">The score summarises historical market behaviour — drawdown, volatility, liquidity and size. It does not predict future prices and is <strong>not financial advice</strong>. Always do your own research.</p>
+    </div>
+  </section>
+</main>
+
+<footer class="site-foot">
+  <span>Data by <a href="https://www.coingecko.com/en/api" target="_blank" rel="noopener">CoinGecko</a> · Built on Solana</span>
+  <span>Long Tail Hackathon entry · Not financial advice</span>
+</footer>
 
 <div id="settingsModal" class="modal" hidden role="dialog" aria-modal="true" aria-labelledby="settingsTitle">
   <div class="modal-card">
-    <h2 id="settingsTitle">CoinGecko API key</h2>
-    <p>Your key is stored only in this browser (localStorage) and sent only to CoinGecko. Demo keys use <span class="mono">x-cg-demo-api-key</span>; Analyst/Pro keys use <span class="mono">x-cg-pro-api-key</span>.</p>
+    <div class="modal-head">
+      <h2 id="settingsTitle">CoinGecko API key</h2>
+      <button type="button" id="closeSettingsBtn" class="icon-btn" aria-label="Close">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+      </button>
+    </div>
+    <p class="modal-copy">Stored only in this browser (localStorage) and sent only to CoinGecko. Demo keys use <span class="mono">x-cg-demo-api-key</span>; Analyst/Pro keys use <span class="mono">x-cg-pro-api-key</span>.</p>
     <form id="settingsForm">
-      <fieldset>
-        <legend>Key type</legend>
-        <label><input type="radio" name="settingsKeyType" value="demo" checked> Demo (free)</label>
-        <label><input type="radio" name="settingsKeyType" value="pro"> Analyst / Pro</label>
+      <fieldset class="segmented" aria-label="Key type">
+        <legend class="field-label">Key type</legend>
+        <label><input type="radio" name="settingsKeyType" value="demo" checked><span>Demo (free)</span></label>
+        <label><input type="radio" name="settingsKeyType" value="pro"><span>Analyst / Pro</span></label>
       </fieldset>
-      <label class="key-input-label" for="settingsKeyInput">API key</label>
-      <input id="settingsKeyInput" type="password" autocomplete="off" spellcheck="false" placeholder="Paste your key…">
-      <div class="key-actions">
-        <button type="submit" class="btn btn-primary">Save</button>
-        <button type="button" id="clearKeyBtn" class="btn btn-ghost">Remove key</button>
-        <button type="button" id="closeSettingsBtn" class="btn btn-ghost">Close</button>
+      <label class="field-label" for="settingsKeyInput">API key</label>
+      <input id="settingsKeyInput" class="input input-mono" type="password" autocomplete="off" spellcheck="false" placeholder="CG-xxxxxxxxxxxxxxxx">
+      <p id="settingsStatus" class="hint" role="status"></p>
+      <div class="modal-actions">
+        <button type="button" id="clearKeyBtn" class="link-btn link-danger">Remove key</button>
+        <button type="submit" class="btn btn-primary">Save and reload</button>
       </div>
     </form>
-    <p id="settingsStatus" class="data-note" role="status"></p>
   </div>
 </div>
 
-<script type="module" src="app.js?v=5"></script>
+<script type="module" src="app.js?v=8"></script>
 </body>
 </html>

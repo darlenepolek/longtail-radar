@@ -6,23 +6,23 @@
 
 ## Screenshots
 
-> Captured 11 Dec 2026 during development (live CoinGecko data + sample-preview mode). Refresh these with the final build before submission.
+> Captured 12 Dec 2026 from the final build with live CoinGecko data.
 
 **Live screener — 500 Solana-ecosystem tokens, KPI strip, risk bands, token detail**
 
-![Live screener](screenshots/desktop-live.png)
+![Live screener](screenshots/final-screener.png)
 
 **Token detail — 7-day chart and transparent risk factor breakdown**
 
-![Token detail](screenshots/desktop-detail.png)
+![Token detail](screenshots/final-detail.png)
 
 **Wallet exposure (read-only) — SOL balance, matched value, High+Extreme share**
 
-![Wallet exposure](screenshots/desktop-wallet.png)
+![Wallet exposure](screenshots/final-wallet.png)
 
 **Mobile — same screener, no horizontal scroll**
 
-![Mobile](screenshots/mobile.png)
+![Mobile](screenshots/final-mobile.png)
 
 ## Quick start
 
@@ -87,7 +87,7 @@ Score = sum of five factors, clamped to 0–100. Bands: **Lower** <25 · **Moder
 The scoring code is a pure module (`risk.js`) with unit tests covering band boundaries, tier boundaries, liquidity monotonicity, missing fields, and zero market cap/volume:
 
 ```bash
-node --test risk.test.mjs
+node --test risk.test.mjs solana.test.mjs  # 20 tests
 ```
 
 ## Project structure
@@ -97,7 +97,8 @@ index.html          App shell (screener, detail, wallet, formula)
 styles.css          OLED slate design system, responsive, no h-scroll
 app.js              UI wiring: modes, filters, sorting, detail, wallet
 risk.js             Pure risk-scoring module (documented formula)
-risk.test.mjs       node:test unit tests for risk.js
+risk.test.mjs       node:test unit tests for risk.js (17)
+solana.test.mjs     node:test unit tests for solana.js (3)
 coingecko.js        CoinGecko API layer (keys, caching, mint resolution)
 solana.js           Read-only Solana RPC + Phantom connect
 sample-data.js      Fictional preview dataset (banner-labelled)
