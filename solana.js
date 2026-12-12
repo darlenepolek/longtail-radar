@@ -288,6 +288,22 @@ export async function fetchWallet(address, candidateMints = []) {
   return { address: clean, solBalance, holdings: [...byMint.values()], holdingsError };
 }
 
+/** USD prices for mints outside the CoinGecko screener, via Jupiter. */
+export async function fetchJupiterPrices(mints) {
+  const prices = new Map();
+  const unique = [...new Set(mints)].slice(0, 100);
+  if (!unique.length) return prices;
+  const res = await fetch(`https://lite-api.jup.ag/price/v3?ids=${unique.join(',')}`, {
+    signal: AbortSignal.timeout(15000),
+  });
+  if (!res.ok) return prices;
+  const data = await res.json();
+  for (const [mint, info] of Object.entries(data ?? {})) {
+    if (typeof info?.usdPrice === 'number') prices.set(mint, info.usdPrice);
+  }
+  return prices;
+}
+
 export function solscanTokenUrl(mint) {
   return `https://solscan.io/token/${encodeURIComponent(mint)}`;
 }

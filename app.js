@@ -2,7 +2,7 @@
 // Data modes: 'live' (CoinGecko API) and 'sample' (fictional preview data,
 // always banner-labelled). Sample numbers are never shown as live data.
 
-import { computeRisk } from './risk.js?v=3';
+import { computeRisk } from './risk.js?v=4';
 import {
   loadSettings,
   saveSettings,
@@ -12,16 +12,17 @@ import {
   fetchMintMap,
   coinGeckoUrl,
   CoinGeckoError,
-} from './coingecko.js?v=3';
+} from './coingecko.js?v=4';
 import {
   connectPhantom,
   fetchWallet,
+  fetchJupiterPrices,
   solscanTokenUrl,
   solscanAccountUrl,
   SolanaError,
   WRAPPED_SOL_MINT,
-} from './solana.js?v=3';
-import { SAMPLE_TOKENS } from './sample-data.js?v=3';
+} from './solana.js?v=4';
+import { SAMPLE_TOKENS } from './sample-data.js?v=4';
 
 const $ = (id) => document.getElementById(id);
 
@@ -649,17 +650,26 @@ async function renderWallet(wallet) {
     tr.append(riskTd);
     tbody.append(tr);
   }
-  for (const h of unmatched.slice(0, 10)) {
+  // Value off-screener holdings via Jupiter so long-tail bags are visible,
+  // but keep them unrated: no CoinGecko risk score, excluded from exposure %.
+  let jupiterPrices = new Map();
+  if (unmatched.length && state.mode !== 'sample') {
+    jupiterPrices = await fetchJupiterPrices(unmatched.map((h) => h.mint)).catch(() => new Map());
+  }
+  const unmatchedValued = unmatched
+    .map((h) => ({ ...h, value: jupiterPrices.has(h.mint) ? h.amount * jupiterPrices.get(h.mint) : null }))
+    .sort((a, b) => (b.value ?? -1) - (a.value ?? -1));
+  for (const h of unmatchedValued.slice(0, 10)) {
     const tr = el('tr');
     const labelCell = el('td');
     const link = el('a', 'mono', shortAddress(h.mint));
     link.href = solscanTokenUrl(h.mint);
     link.target = '_blank';
     link.rel = 'noopener';
-    labelCell.append(link, document.createTextNode(' (unpriced)'));
+    labelCell.append(link, document.createTextNode(h.value !== null ? ' (unrated)' : ' (unpriced)'));
     tr.append(labelCell);
     tr.append(el('td', 'num', fmtAmount(h.amount)));
-    tr.append(el('td', 'num', '—'));
+    tr.append(el('td', 'num', h.value !== null ? fmtUSD(h.value) : '—'));
     tr.append(el('td', 'num', '—'));
     tbody.append(tr);
   }
@@ -669,7 +679,12 @@ async function renderWallet(wallet) {
     notes.push(`Token holdings could not be loaded (${wallet.holdingsError}) — showing SOL balance only. Retry in a moment; public RPCs throttle this call.`);
   }
   if (unmatched.length) {
-    notes.push(`${unmatched.length} holding(s) have no CoinGecko price in the tracked list and are excluded from exposure %.`);
+    const valued = unmatchedValued.filter((h) => h.value !== null);
+    const valuedTotal = valued.reduce((sum, h) => sum + h.value, 0);
+    notes.push(
+      `${unmatched.length} holding(s) are outside the tracked CoinGecko list and excluded from exposure %` +
+        (valued.length ? `; ${valued.length} of them valued via Jupiter at ${fmtUSD(valuedTotal)} total (unrated).` : '.'),
+    );
   }
   if (state.mode === 'sample') {
     notes.push('Sample mode: balances are real (live Solana RPC) but prices and risk bands are fictional — exposure values are illustrative only.');

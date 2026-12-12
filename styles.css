@@ -428,6 +428,12 @@ footer {
   .detail-risk .band-chip { font-size: 11px; padding: 2px 8px; gap: 5px; }
   .address-form input { width: 100%; }
   .wallet-summary { grid-template-columns: 1fr; }
+  .holdings-table { table-layout: fixed; width: 100%; }
+  .holdings-table th:nth-child(1) { width: 36%; }
+  .holdings-table th:nth-child(2) { width: 30%; }
+  .holdings-table th:nth-child(3) { width: 19%; }
+  .holdings-table th:nth-child(4) { width: 15%; }
+  .holdings-table td { overflow: hidden; text-overflow: ellipsis; }
   .stats-grid { grid-template-columns: 1fr 1fr; }
   .key-panel { margin: 16px 12px; }
 }
