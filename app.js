@@ -2,7 +2,7 @@
 // Data modes: 'live' (CoinGecko API) and 'sample' (fictional preview data,
 // always banner-labelled). Sample numbers are never shown as live data.
 
-import { computeRisk } from './risk.js';
+import { computeRisk } from './risk.js?v=3';
 import {
   loadSettings,
   saveSettings,
@@ -12,7 +12,7 @@ import {
   fetchMintMap,
   coinGeckoUrl,
   CoinGeckoError,
-} from './coingecko.js';
+} from './coingecko.js?v=3';
 import {
   connectPhantom,
   fetchWallet,
@@ -20,8 +20,8 @@ import {
   solscanAccountUrl,
   SolanaError,
   WRAPPED_SOL_MINT,
-} from './solana.js';
-import { SAMPLE_TOKENS } from './sample-data.js';
+} from './solana.js?v=3';
+import { SAMPLE_TOKENS } from './sample-data.js?v=3';
 
 const $ = (id) => document.getElementById(id);
 

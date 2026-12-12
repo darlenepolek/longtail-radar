@@ -205,8 +205,9 @@ async function fetchHoldingsByAta(address, candidateMints) {
   }
   const atas = [...ataToMint.keys()];
   const holdings = [];
-  for (let i = 0; i < atas.length; i += 100) {
-    const batch = atas.slice(i, i + 100);
+  // Publicnode caps getMultipleAccounts at 10 accounts per call (403 above).
+  for (let i = 0; i < atas.length; i += 10) {
+    const batch = atas.slice(i, i + 10);
     const result = await rpc('getMultipleAccounts', [batch, { encoding: 'jsonParsed' }]);
     const accounts = result?.value ?? [];
     accounts.forEach((acc, j) => {
@@ -220,7 +221,33 @@ async function fetchHoldingsByAta(address, candidateMints) {
         decimals: info.tokenAmount?.decimals ?? null,
       });
     });
-    if (i + 100 < atas.length) await sleep(250); // stay friendly to public RPCs
+    if (i + 10 < atas.length) await sleep(150); // stay friendly to public RPCs
+  }
+  return holdings;
+}
+
+/**
+ * Primary holdings route: Jupiter Ultra holdings API (keyless, CORS-open).
+ * One call returns every token account for the wallet; public RPCs block
+ * the equivalent getTokenAccountsByOwner method, so this is the reliable
+ * path, with the ATA scan above as fallback.
+ */
+async function fetchHoldingsJupiter(address) {
+  const res = await fetch(`https://lite-api.jup.ag/ultra/v1/holdings/${encodeURIComponent(address)}`, {
+    signal: AbortSignal.timeout(15000),
+  });
+  if (!res.ok) throw new SolanaError('RPC', `Holdings lookup returned HTTP ${res.status}.`);
+  const data = await res.json();
+  const holdings = [];
+  for (const [mint, accounts] of Object.entries(data?.tokens ?? {})) {
+    let amount = 0;
+    let decimals = null;
+    for (const acc of accounts ?? []) {
+      if (acc.excludeFromNetWorth) continue;
+      if (typeof acc.uiAmount === 'number') amount += acc.uiAmount;
+      if (decimals === null && typeof acc.decimals === 'number') decimals = acc.decimals;
+    }
+    if (amount > 0) holdings.push({ mint, amount, decimals });
   }
   return holdings;
 }
@@ -241,13 +268,17 @@ export async function fetchWallet(address, candidateMints = []) {
   // not latency-critical.
   const solBalance = await fetchSolBalance(clean);
   let holdingsError = null;
-  let holdings = [];
-  if (candidateMints.length) {
-    holdings = await fetchHoldingsByAta(clean, candidateMints).catch((err) => {
+  let holdings = await fetchHoldingsJupiter(clean).catch(async (jupErr) => {
+    if (!candidateMints.length) {
+      holdingsError = jupErr instanceof SolanaError ? jupErr.message : 'Token holdings lookup failed.';
+      return [];
+    }
+    // Fallback: ATA scan, capped so public-RPC batch limits stay sane.
+    return fetchHoldingsByAta(clean, candidateMints.slice(0, 60)).catch((err) => {
       holdingsError = err instanceof SolanaError ? err.message : 'Token holdings lookup failed.';
       return [];
     });
-  }
+  });
   // Merge duplicate mints across programs.
   const byMint = new Map();
   for (const h of holdings) {
